@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Elden Ring — Quest Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --gold: #c9a84c;
+    --gold-light: #f0d080;
+    --gold-dark: #7a5c1e;
+    --bg-deep: #0a0a0f;
+    --bg-card: rgba(15,12,25,0.92);
+    --bg-card2: rgba(20,16,35,0.95);
+    --red: #8b1a1a;
+    --red-light: #c0392b;
+    --text: #d4c5a0;
+    --text-dim: #7a6d55;
+    --border: rgba(201,168,76,0.25);
+    --border-hover: rgba(201,168,76,0.6);
+    --dlc-purple: #6b3fa0;
+    --dlc-light: #a570e0;
+    --green: #4caf7a;
+    --radius: 8px;
+  }
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg-deep);color:var(--text)}
+  #bg-canvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none}
+  #app{position:relative;z-index:1;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+
+  #onboarding{
+    position:fixed;inset:0;z-index:1000;
+    background:rgba(0,0,0,0.93);
+    display:flex;align-items:center;justify-content:center;
+    animation:fadeIn .5s ease;
+  }
+  #onboarding.hidden{animation:fadeOut .4s ease forwards}
+  .ob-box{
+    max-width:640px;width:90%;
+    background:var(--bg-card2);
+    border:1px solid var(--gold-dark);
+    border-radius:16px;padding:48px 40px;
+    box-shadow:0 0 60px rgba(201,168,76,0.15);
+    text-align:center;
+  }
+  .ob-rune{font-size:56px;margin-bottom:16px;animation:pulse 2s ease infinite}
+  .ob-title{font-size:26px;font-weight:700;color:var(--gold);letter-spacing:2px;margin-bottom:8px;text-transform:uppercase}
+  .ob-sub{font-size:13px;color:var(--text-dim);margin-bottom:28px;letter-spacing:1px}
+  .ob-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:28px;text-align:left}
+  .ob-card{background:rgba(201,168,76,0.06);border:1px solid var(--border);border-radius:8px;padding:14px 16px}
+  .ob-card-icon{font-size:20px;margin-bottom:6px}
+  .ob-card-title{font-size:12px;font-weight:700;color:var(--gold);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
+  .ob-card-desc{font-size:12px;color:var(--text-dim);line-height:1.5}
+  .ob-btn{
+    background:linear-gradient(135deg,var(--gold-dark),var(--gold));
+    color:#0a0a0f;font-weight:700;font-size:14px;letter-spacing:2px;
+    border:none;border-radius:8px;padding:14px 40px;cursor:pointer;
+    text-transform:uppercase;transition:all .2s;
+  }
+  .ob-btn:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(201,168,76,0.4)}
+  .ob-lang-note{font-size:11px;color:var(--text-dim);margin-top:14px}
+
+  header{
+    padding:14px 24px;
+    background:rgba(10,10,15,0.9);
+    border-bottom:1px solid var(--border);
+    display:flex;align-items:center;justify-content:space-between;
+    backdrop-filter:blur(10px);flex-shrink:0;
+  }
+  .logo{display:flex;align-items:center;gap:10px}
+  .logo-rune{font-size:22px}
+  .logo-title{font-size:16px;font-weight:700;color:var(--gold);letter-spacing:2px;text-transform:uppercase}
+  .logo-sub{font-size:10px;color:var(--text-dim);letter-spacing:1px;text-transform:uppercase}
+  .header-right{display:flex;align-items:center;gap:16px}
+  .progress-bar-wrap{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-dim)}
+  .progress-bar{width:120px;height:6px;background:rgba(255,255,255,0.08);border-radius:3px;overflow:hidden}
+  .progress-bar-fill{height:100%;background:linear-gradient(90deg,var(--gold-dark),var(--gold));border-radius:3px;transition:width .4s ease}
+  .lang-toggle{display:flex;background:rgba(255,255,255,0.06);border-radius:6px;overflow:hidden;border:1px solid var(--border)}
+  .lang-btn{padding:5px 12px;font-size:11px;font-weight:600;letter-spacing:1px;cursor:pointer;border:none;background:transparent;color:var(--text-dim);transition:all .2s}
+  .lang-btn.active{background:var(--gold);color:#0a0a0f}
+  .reset-btn{padding:5px 12px;font-size:11px;cursor:pointer;background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--text-dim);transition:all .2s}
+  .reset-btn:hover{border-color:var(--red-light);color:var(--red-light)}
+
+  .tabs-bar{display:flex;padding:0 24px;background:rgba(10,10,15,0.7);border-bottom:1px solid var(--border);backdrop-filter:blur(8px);flex-shrink:0;gap:4px}
+  .tab-btn{padding:12px 20px;font-size:13px;font-weight:600;letter-spacing:1px;text-transform:uppercase;cursor:pointer;background:transparent;border:none;border-bottom:2px solid transparent;color:var(--text-dim);transition:all .2s;position:relative;top:1px}
+  .tab-btn.active{color:var(--gold);border-bottom-color:var(--gold)}
+  .tab-btn:hover:not(.active){color:var(--text)}
+
+  .content-area{flex:1;overflow:hidden;position:relative}
+  .tab-panel{position:absolute;inset:0;overflow-y:auto;padding:20px 24px;opacity:0;pointer-events:none;transition:opacity .3s ease}
+  .tab-panel.active{opacity:1;pointer-events:all}
+  .tab-panel::-webkit-scrollbar{width:6px}
+  .tab-panel::-webkit-scrollbar-track{background:transparent}
+  .tab-panel::-webkit-scrollbar-thumb{background:var(--gold-dark);border-radius:3px}
+
+  .filter-bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px;align-items:center}
+  .filter-label{font-size:11px;color:var(--text-dim);text-transform:uppercase;letter-spacing:1px;margin-right:4px}
+  .filter-group{display:flex;gap:6px;flex-wrap:wrap}
+  .filter-chip{padding:5px 14px;font-size:11px;font-weight:600;letter-spacing:.5px;border-radius:20px;border:1px solid var(--border);cursor:pointer;background:transparent;color:var(--text-dim);transition:all .2s;text-transform:uppercase}
+  .filter-chip.active{background:var(--gold);color:#0a0a0f;border-color:var(--gold)}
+  .filter-chip.dlc-chip.active{background:var(--dlc-purple);border-color:var(--dlc-purple);color:#fff}
+  .search-input{padding:6px 14px;background:rgba(255,255,255,0.05);border:1px solid var(--border);border-radius:20px;color:var(--text);font-size:12px;outline:none;transition:border .2s;min-width:180px}
+  .search-input:focus{border-color:var(--gold)}
+  .search-input::placeholder{color:var(--text-dim)}
+
+  .section-header{display:flex;align-items:center;gap:12px;margin:24px 0 12px}
+  .section-header:first-child{margin-top:0}
+  .section-line{flex:1;height:1px;background:var(--border)}
+  .section-title{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--gold);white-space:nowrap}
+  .section-title.dlc{color:var(--dlc-light)}
+  .section-count{font-size:10px;color:var(--text-dim);background:rgba(255,255,255,0.06);padding:2px 8px;border-radius:10px}
+
+  .quest-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:8px;transition:all .25s ease;overflow:hidden;animation:slideIn .3s ease both}
+  .quest-card:hover{border-color:var(--border-hover);transform:translateX(2px)}
+  .quest-card.completed{opacity:0.55;border-color:rgba(76,175,122,0.25)}
+  .quest-card.dlc-card{border-color:rgba(107,63,160,0.3)}
+  .quest-card.dlc-card:hover{border-color:rgba(107,63,160,0.6)}
+
+  .quest-header{display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer;user-select:none}
+  .quest-num{font-size:11px;font-weight:700;color:var(--text-dim);width:26px;text-align:center;flex-shrink:0}
+  .quest-check{width:20px;height:20px;border:2px solid var(--border);border-radius:4px;flex-shrink:0;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;background:transparent;position:relative}
+  .quest-check.done{background:var(--green);border-color:var(--green)}
+  .quest-check.done::after{content:'✓';font-size:12px;color:#fff;font-weight:700}
+  .quest-check.partial{border-color:var(--gold);background:rgba(201,168,76,0.12)}
+  .quest-check.partial::after{content:'';width:8px;height:8px;border-radius:1px;background:var(--gold);display:block}
+  .quest-progress{font-size:10px;color:var(--gold);font-weight:600;flex-shrink:0;min-width:28px;text-align:right}
+  .quest-progress.done-all{color:var(--green)}
+
+  .step-check{width:14px;height:14px;border:1.5px solid var(--border);border-radius:3px;flex-shrink:0;display:flex;align-items:center;justify-content:center;transition:all .2s;cursor:pointer;margin-top:2px}
+  .step-check.done{background:var(--green);border-color:var(--green)}
+  .step-check.done::after{content:'✓';font-size:8px;color:#fff;font-weight:700;line-height:1}
+  .step-text.done{text-decoration:line-through;opacity:0.45}
+  .quest-info{flex:1;min-width:0}
+  .quest-npc{font-size:14px;font-weight:700;color:var(--gold);margin-bottom:2px}
+  .quest-npc.dlc-npc{color:var(--dlc-light)}
+  .completed .quest-npc{text-decoration:line-through;color:var(--text-dim)}
+  .quest-loc{font-size:11px;color:var(--text-dim);display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .loc-tag{background:rgba(201,168,76,0.08);border:1px solid rgba(201,168,76,0.15);padding:2px 7px;border-radius:10px;font-size:10px;color:var(--text-dim)}
+  .loc-tag.dlc{background:rgba(107,63,160,0.1);border-color:rgba(107,63,160,0.3);color:var(--dlc-light)}
+  .quest-badge{font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:2px 8px;border-radius:10px;flex-shrink:0}
+  .badge-base{background:rgba(201,168,76,0.12);color:var(--gold);border:1px solid rgba(201,168,76,0.2)}
+  .badge-dlc{background:rgba(107,63,160,0.2);color:var(--dlc-light);border:1px solid rgba(107,63,160,0.3)}
+  .quest-expand{width:24px;height:24px;border-radius:50%;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--text-dim);flex-shrink:0;transition:all .2s;background:transparent;cursor:pointer}
+  .quest-expand.open{transform:rotate(180deg);border-color:var(--gold);color:var(--gold)}
+
+  .quest-steps{max-height:0;overflow:hidden;transition:max-height .35s ease}
+  .quest-steps.open{max-height:800px;border-top:1px solid var(--border)}
+  .steps-inner{padding:14px 16px 16px 54px}
+  .step-item{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.04);font-size:12px;line-height:1.5}
+  .step-item:last-child{border-bottom:none}
+  .step-num{font-size:10px;font-weight:700;color:var(--gold-dark);width:20px;flex-shrink:0;padding-top:1px}
+  .step-text{color:var(--text-dim)}
+  .step-warn{color:#e8a030;font-size:11px;margin-bottom:8px;display:flex;gap:5px;align-items:flex-start;line-height:1.4;background:rgba(232,160,48,0.06);padding:8px;border-radius:6px;border:1px solid rgba(232,160,48,0.2)}
+  .rewards-row{display:flex;flex-wrap:wrap;gap:6px;padding-top:10px;margin-top:6px;border-top:1px solid rgba(255,255,255,0.05)}
+  .reward-tag{font-size:10px;font-weight:600;padding:3px 10px;border-radius:10px;background:rgba(201,168,76,0.1);border:1px solid rgba(201,168,76,0.2);color:var(--gold)}
+  .reward-tag.dlc{background:rgba(107,63,160,0.1);border-color:rgba(107,63,160,0.3);color:var(--dlc-light)}
+
+  .npc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+  .npc-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;transition:all .25s;cursor:pointer;animation:slideIn .3s ease both}
+  .npc-card:hover{border-color:var(--border-hover);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,0.4)}
+  .npc-card.dlc-card{border-color:rgba(107,63,160,0.3)}
+  .npc-card.dlc-card:hover{border-color:rgba(107,63,160,0.6)}
+  .npc-card-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px;gap:8px}
+  .npc-avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--gold-dark),var(--gold));display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
+  .npc-avatar.dlc{background:linear-gradient(135deg,var(--dlc-purple),var(--dlc-light))}
+  .npc-name{font-size:14px;font-weight:700;color:var(--gold);line-height:1.2}
+  .npc-name.dlc{color:var(--dlc-light)}
+  .npc-order{font-size:10px;color:var(--text-dim);margin-top:2px}
+  .npc-region-tags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}
+  .npc-region{font-size:10px;padding:2px 8px;border-radius:10px;background:rgba(255,255,255,0.05);border:1px solid var(--border);color:var(--text-dim)}
+  .npc-steps-count{font-size:11px;color:var(--text-dim);display:flex;align-items:center;gap:5px}
+  .npc-steps-count span{color:var(--gold);font-weight:600}
+  .npc-completed-badge{font-size:10px;padding:2px 8px;border-radius:10px;background:rgba(76,175,122,0.15);border:1px solid rgba(76,175,122,0.3);color:var(--green);margin-top:6px;display:inline-block}
+
+  #npc-modal{position:fixed;inset:0;z-index:500;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .3s}
+  #npc-modal.open{opacity:1;pointer-events:all}
+  .modal-box{background:var(--bg-card2);border:1px solid var(--border);border-radius:12px;padding:32px;max-width:600px;width:90%;max-height:80vh;overflow-y:auto;animation:scaleIn .3s ease}
+  .modal-box::-webkit-scrollbar{width:4px}
+  .modal-box::-webkit-scrollbar-thumb{background:var(--gold-dark);border-radius:2px}
+  .modal-header{display:flex;align-items:center;gap:14px;margin-bottom:20px}
+  .modal-avatar{width:52px;height:52px;border-radius:50%;flex-shrink:0;background:linear-gradient(135deg,var(--gold-dark),var(--gold));display:flex;align-items:center;justify-content:center;font-size:24px}
+  .modal-avatar.dlc{background:linear-gradient(135deg,var(--dlc-purple),var(--dlc-light))}
+  .modal-name{font-size:20px;font-weight:700;color:var(--gold)}
+  .modal-name.dlc{color:var(--dlc-light)}
+  .modal-subtitle{font-size:12px;color:var(--text-dim);margin-top:2px}
+  .modal-close{margin-left:auto;width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,0.08);border:1px solid var(--border);cursor:pointer;font-size:14px;color:var(--text-dim);display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0}
+  .modal-close:hover{background:var(--red);color:#fff;border-color:var(--red)}
+  .modal-section-title{font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--text-dim);margin:18px 0 8px;border-bottom:1px solid var(--border);padding-bottom:6px}
+
+  .empty-state{text-align:center;padding:60px 20px;color:var(--text-dim)}
+  .empty-state-icon{font-size:48px;margin-bottom:16px;opacity:0.5}
+  .empty-state-text{font-size:14px}
+
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  @keyframes fadeOut{from{opacity:1}to{opacity:0;visibility:hidden}}
+  @keyframes slideIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes scaleIn{from{opacity:0;transform:scale(0.95)}to{opacity:1;transform:scale(1)}}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.6}}
+
+  /* GRACE ICON */
+  .grace-svg{display:inline-flex;align-items:center;justify-content:center}
+
+  /* RESPONSIVE ------------------------------------------------ */
+  @media(max-width:640px){
+    header{padding:10px 14px;flex-wrap:wrap;gap:6px}
+    .logo-rune{font-size:18px}
+    .logo-title{font-size:13px}
+    .logo-sub{display:none}
+    .progress-bar-wrap{display:none}
+    .header-right{gap:8px}
+    .reset-btn{padding:5px 8px;font-size:10px}
+
+    .tabs-bar{padding:0 6px;gap:0}
+    .tab-btn{padding:10px 10px;font-size:11px;letter-spacing:0}
+
+    .tab-panel{padding:12px 12px}
+
+    .filter-bar{flex-direction:column;align-items:stretch;gap:6px;margin-bottom:12px}
+    .filter-row{display:flex;align-items:center;gap:6px;overflow-x:auto;width:100%;padding-bottom:2px;scrollbar-width:none}
+    .filter-row::-webkit-scrollbar{display:none}
+    .filter-label{flex-shrink:0;font-size:10px}
+    .filter-group{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:4px}
+    .filter-group::-webkit-scrollbar{display:none}
+    .filter-chip{white-space:nowrap;font-size:10px;padding:4px 10px}
+    .search-input{min-width:0;width:100%;font-size:11px;box-sizing:border-box}
+
+    .quest-header{padding:10px 10px;gap:7px}
+    .quest-num{display:none}
+    .quest-npc{font-size:13px}
+    .quest-badge{display:none}
+    .steps-inner{padding:10px 10px 12px 32px}
+    .step-item{font-size:11px;gap:8px}
+    .step-warn{font-size:10px}
+    .rewards-row{gap:4px}
+    .reward-tag{font-size:9px}
+
+    .npc-grid{grid-template-columns:1fr;gap:10px}
+    .npc-card{padding:14px}
+
+    #npc-modal{align-items:flex-end}
+    .modal-box{width:100%;max-width:100%;border-radius:16px 16px 0 0;padding:20px 16px;max-height:88vh}
+
+    .ob-box{padding:26px 16px}
+    .ob-cards{grid-template-columns:1fr;gap:8px}
+    .ob-title{font-size:18px;letter-spacing:1px}
+    .ob-rune{font-size:40px;margin-bottom:10px}
+    .ob-btn{padding:12px 24px;font-size:13px}
+  }
+
+  @media(min-width:641px)and(max-width:960px){
+    .npc-grid{grid-template-columns:repeat(2,1fr)}
+    .tab-panel{padding:16px 18px}
+    header{padding:12px 18px}
+    .filter-bar{flex-wrap:wrap}
+  }
+
+  @media(min-width:961px){
+    .npc-grid{grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="bg-canvas"></canvas>
+
+<div id="onboarding">
+  <div class="ob-box">
+    <div class="ob-rune grace-svg"><svg viewBox="0 0 64 64" fill="none" width="56" height="56"><circle cx="32" cy="32" r="12" fill="#c9a84c" opacity=".15"/><circle cx="32" cy="32" r="8" fill="#c9a84c" opacity=".4"/><circle cx="32" cy="32" r="4" fill="#f0d080"/><line x1="32" y1="2" x2="32" y2="62" stroke="#c9a84c" stroke-width="2" opacity=".5"/><line x1="2" y1="32" x2="62" y2="32" stroke="#c9a84c" stroke-width="2" opacity=".5"/><line x1="9.4" y1="9.4" x2="54.6" y2="54.6" stroke="#c9a84c" stroke-width="1.2" opacity=".3"/><line x1="54.6" y1="9.4" x2="9.4" y2="54.6" stroke="#c9a84c" stroke-width="1.2" opacity=".3"/><circle cx="32" cy="2" r="2" fill="#c9a84c"/><circle cx="32" cy="62" r="2" fill="#c9a84c"/><circle cx="2" cy="32" r="2" fill="#c9a84c"/><circle cx="62" cy="32" r="2" fill="#c9a84c"/></svg></div>
+    <div class="ob-title" data-i18n="ob_title">Elden Ring Quest Tracker</div>
+    <div class="ob-sub" data-i18n="ob_sub">Jogo Base + Shadow of the Erdtree DLC</div>
+    <div class="ob-cards">
+      <div class="ob-card">
+        <div class="ob-card-icon">⚔</div>
+        <div class="ob-card-title" data-i18n="ob_card1_title">Quests</div>
+        <div class="ob-card-desc" data-i18n="ob_card1_desc">Checklist completa em ordem cronológica. Marque cada quest conforme avança.</div>
+      </div>
+      <div class="ob-card">
+        <div class="ob-card-icon">◈</div>
+        <div class="ob-card-title" data-i18n="ob_card2_title">NPCs</div>
+        <div class="ob-card-desc" data-i18n="ob_card2_desc">Cards de todos os NPCs com localização, passos e recompensas detalhadas.</div>
+      </div>
+      <div class="ob-card">
+        <div class="ob-card-icon">⚗</div>
+        <div class="ob-card-title" data-i18n="ob_card3_title">Filtros</div>
+        <div class="ob-card-desc" data-i18n="ob_card3_desc">Filtre por região, jogo base ou DLC. Busque por nome de NPC.</div>
+      </div>
+      <div class="ob-card">
+        <div class="ob-card-icon">✦</div>
+        <div class="ob-card-title" data-i18n="ob_card4_title">Progresso</div>
+        <div class="ob-card-desc" data-i18n="ob_card4_desc">Seu progresso é salvo automaticamente no navegador.</div>
+      </div>
+    </div>
+    <button class="ob-btn" id="ob-start" data-i18n="ob_btn">Começar Jornada</button>
+    <div class="ob-lang-note" data-i18n="ob_lang_note">Alterne entre PT-BR e EN no topo da página</div>
+  </div>
+</div>
+
+<div id="npc-modal">
+  <div class="modal-box" id="modal-content"></div>
+</div>
+
+<div id="app">
+  <header>
+    <div class="logo">
+      <span class="logo-rune grace-svg"><svg viewBox="0 0 32 32" fill="none" width="26" height="26"><circle cx="16" cy="16" r="5.5" fill="#c9a84c"/><line x1="16" y1="1" x2="16" y2="31" stroke="#c9a84c" stroke-width="1.5" opacity=".5"/><line x1="1" y1="16" x2="31" y2="16" stroke="#c9a84c" stroke-width="1.5" opacity=".5"/><line x1="4.7" y1="4.7" x2="27.3" y2="27.3" stroke="#c9a84c" stroke-width="1" opacity=".32"/><line x1="27.3" y1="4.7" x2="4.7" y2="27.3" stroke="#c9a84c" stroke-width="1" opacity=".32"/><circle cx="16" cy="16" r="2.5" fill="#f0d080"/></svg></span>
+      <div>
+        <div class="logo-title">Quest Tracker</div>
+        <div class="logo-sub">Elden Ring</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="progress-bar-wrap">
+        <span data-i18n="progress_label">Progresso:</span>
+        <div class="progress-bar"><div class="progress-bar-fill" id="progress-fill" style="width:0%"></div></div>
+        <span id="progress-text">0/29</span>
+      </div>
+      <div class="lang-toggle">
+        <button class="lang-btn active" data-lang="pt">PT</button>
+        <button class="lang-btn" data-lang="en">EN</button>
+      </div>
+      <button class="reset-btn" id="reset-btn" data-i18n="reset_btn">↺ Reset</button>
+    </div>
+  </header>
+
+  <div class="tabs-bar">
+    <button class="tab-btn active" data-tab="quests" data-i18n="tab_quests">⚔ Quests</button>
+    <button class="tab-btn" data-tab="npcs" data-i18n="tab_npcs">◈ NPCs</button>
+  </div>
+
+  <div class="content-area">
+    <div class="tab-panel active" id="tab-quests">
+      <div class="filter-bar">
+        <span class="filter-label" data-i18n="filter_sort">Ordenar:</span>
+        <div class="filter-group">
+          <button class="filter-chip active" data-sort="chrono" data-i18n="sort_chrono">Cronológico</button>
+          <button class="filter-chip" data-sort="npc" data-i18n="sort_npc">Por NPC (A-Z)</button>
+        </div>
+        <span class="filter-label" data-i18n="filter_show">Mostrar:</span>
+        <div class="filter-group">
+          <button class="filter-chip active" data-game="all" data-i18n="filter_all">Todos</button>
+          <button class="filter-chip" data-game="base" data-i18n="filter_base">Jogo Base</button>
+          <button class="filter-chip dlc-chip" data-game="dlc" data-i18n="filter_dlc">DLC</button>
+        </div>
+        <input class="search-input" id="quest-search" type="text" placeholder="Buscar NPC..." data-i18n-ph="search_ph">
+      </div>
+      <div id="quest-list"></div>
+    </div>
+
+    <div class="tab-panel" id="tab-npcs">
+      <div class="filter-bar">
+        <span class="filter-label" data-i18n="filter_region">Região:</span>
+        <div class="filter-group" id="region-filters"></div>
+        <span class="filter-label" data-i18n="filter_show">Mostrar:</span>
+        <div class="filter-group">
+          <button class="filter-chip active" data-npc-game="all" data-i18n="filter_all">Todos</button>
+          <button class="filter-chip" data-npc-game="base" data-i18n="filter_base">Jogo Base</button>
+          <button class="filter-chip dlc-chip" data-npc-game="dlc" data-i18n="filter_dlc">DLC</button>
+        </div>
+        <input class="search-input" id="npc-search" type="text" placeholder="Buscar NPC..." data-i18n-ph="search_ph">
+      </div>
+      <div class="npc-grid" id="npc-grid"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// THREE.JS BACKGROUND
+(function() {
+  const canvas = document.getElementById('bg-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+  camera.position.z = 5;
+  const count = 800;
+  const geo = new THREE.BufferGeometry();
+  const positions = new Float32Array(count * 3);
+  const velocities = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const palette = [[0.78,0.66,0.3],[0.94,0.82,0.5],[0.48,0.25,0.12],[0.55,0.2,0.2],[0.42,0.33,0.63]];
+  for (let i = 0; i < count; i++) {
+    positions[i*3]   = (Math.random()-0.5)*20;
+    positions[i*3+1] = (Math.random()-0.5)*12;
+    positions[i*3+2] = (Math.random()-0.5)*10;
+    velocities[i*3]   = (Math.random()-0.5)*0.003;
+    velocities[i*3+1] = Math.random()*0.005+0.001;
+    velocities[i*3+2] = (Math.random()-0.5)*0.002;
+    const c = palette[Math.floor(Math.random()*palette.length)];
+    colors[i*3]=c[0]; colors[i*3+1]=c[1]; colors[i*3+2]=c[2];
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const mat = new THREE.PointsMaterial({size:0.05,vertexColors:true,transparent:true,opacity:0.7,sizeAttenuation:true,blending:THREE.AdditiveBlending,depthWrite:false});
+  const particles = new THREE.Points(geo, mat);
+  scene.add(particles);
+  let mouse = {x:0,y:0};
+  window.addEventListener('mousemove', e => { mouse.x=(e.clientX/window.innerWidth-0.5)*0.3; mouse.y=-(e.clientY/window.innerHeight-0.5)*0.2; });
+  window.addEventListener('resize', () => { camera.aspect=window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth,window.innerHeight); });
+  let t=0;
+  function animate() {
+    requestAnimationFrame(animate); t+=0.005;
+    const pos = geo.attributes.position.array;
+    for (let i=0;i<count;i++) {
+      pos[i*3+1]+=velocities[i*3+1]; pos[i*3]+=velocities[i*3]+Math.sin(t+i*0.1)*0.001;
+      if (pos[i*3+1]>7){pos[i*3+1]=-7;pos[i*3]=(Math.random()-0.5)*20;}
+    }
+    geo.attributes.position.needsUpdate=true;
+    camera.position.x+=(mouse.x-camera.position.x)*0.02;
+    camera.position.y+=(mouse.y-camera.position.y)*0.02;
+    particles.rotation.z+=0.0003;
+    renderer.render(scene,camera);
+  }
+  animate();
+})();
+
+// I18N
+const i18n = {
+  pt:{
+    ob_title:'Elden Ring Quest Tracker',ob_sub:'Jogo Base + Shadow of the Erdtree DLC',
+    ob_card1_title:'Quests',ob_card1_desc:'Checklist completa em ordem cronológica. Marque cada quest conforme avança.',
+    ob_card2_title:'NPCs',ob_card2_desc:'Cards de todos os NPCs com localização, passos e recompensas.',
+    ob_card3_title:'Filtros',ob_card3_desc:'Filtre por região, jogo base ou DLC. Busque por nome de NPC.',
+    ob_card4_title:'Progresso',ob_card4_desc:'Seu progresso é salvo automaticamente no navegador.',
+    ob_btn:'Começar Jornada',ob_lang_note:'Alterne entre PT-BR e EN no topo da página',
+    tab_quests:'⚔ Quests',tab_npcs:'◈ NPCs',
+    progress_label:'Progresso:',reset_btn:'↺ Reset',
+    filter_sort:'Ordenar:',sort_chrono:'Cronológico',sort_npc:'Por NPC (A-Z)',
+    filter_show:'Mostrar:',filter_all:'Todos',filter_base:'Jogo Base',filter_dlc:'DLC',
+    filter_region:'Região:',search_ph:'Buscar NPC...',
+    modal_locations:'Localizações',modal_steps:'Passos da Questline',modal_rewards:'Recompensas',
+    completed_label:'Quest Concluída',region_all:'Todas',
+    mark_done:'✓ Marcar como concluída',mark_undo:'↩ Marcar como pendente',
+    steps_word:'passos',rewards_word:'recompensas',
+  },
+  en:{
+    ob_title:'Elden Ring Quest Tracker',ob_sub:'Base Game + Shadow of the Erdtree DLC',
+    ob_card1_title:'Quests',ob_card1_desc:'Complete checklist in chronological order. Check off quests as you progress.',
+    ob_card2_title:'NPCs',ob_card2_desc:'Cards for all NPCs with locations, steps and detailed rewards.',
+    ob_card3_title:'Filters',ob_card3_desc:'Filter by region, base game or DLC. Search by NPC name.',
+    ob_card4_title:'Progress',ob_card4_desc:'Your progress is automatically saved in the browser.',
+    ob_btn:'Begin Journey',ob_lang_note:'Toggle between PT-BR and EN at the top of the page',
+    tab_quests:'⚔ Quests',tab_npcs:'◈ NPCs',
+    progress_label:'Progress:',reset_btn:'↺ Reset',
+    filter_sort:'Sort:',sort_chrono:'Chronological',sort_npc:'By NPC (A-Z)',
+    filter_show:'Show:',filter_all:'All',filter_base:'Base Game',filter_dlc:'DLC',
+    filter_region:'Region:',search_ph:'Search NPC...',
+    modal_locations:'Locations',modal_steps:'Questline Steps',modal_rewards:'Rewards',
+    completed_label:'Quest Completed',region_all:'All',
+    mark_done:'✓ Mark as completed',mark_undo:'↩ Mark as pending',
+    steps_word:'steps',rewards_word:'rewards',
+  }
+};
+let lang = localStorage.getItem('er_lang')||'pt';
+function T(k){return i18n[lang][k]||k;}
+function applyLang(){
+  document.querySelectorAll('[data-i18n]').forEach(el=>{const v=i18n[lang][el.dataset.i18n];if(v)el.textContent=v;});
+  document.querySelectorAll('[data-i18n-ph]').forEach(el=>{const v=i18n[lang][el.dataset.i18nPh];if(v)el.placeholder=v;});
+  document.querySelectorAll('.lang-btn').forEach(b=>b.classList.toggle('active',b.dataset.lang===lang));
+  renderQuests(); renderNPCGrid();
+}
+
+// DATA
+const QUESTS=[
+  {id:'varre',order:1,dlc:false,name:{pt:'White Mask Varre',en:'White Mask Varre'},emoji:'🩸',
+   regions:['Limgrave','Liurnia','Mohgwyn Palace'],
+   locations:{pt:['The First Step (Limgrave)','Rose Church (Liurnia)','Church of Inhibition','Mohgwyn Palace'],en:['The First Step (Limgrave)','Rose Church (Liurnia)','Church of Inhibition','Mohgwyn Palace']},
+   steps:{pt:['Fale com Varre em The First Step no início do jogo.','Após obter qualquer Great Rune e falar com Enia, encontre Varre na Rose Church (Liurnia).','Receba os Festering Bloody Fingers e invada outros jogadores 3 vezes (não precisa vencer).','Embeba o Lord of Blood\'s Favor no sangue de uma virgem na Church of Inhibition.','Entregue o pano ensanguentado a Varre — receba o Pureblood Knight\'s Medal.','Use a medalha para ir ao Mohgwyn Palace. Invada Varre para recompensas.'],
+         en:['Talk to Varre at The First Step at the start of the game.','After obtaining any Great Rune and speaking with Enia, find Varre at Rose Church (Liurnia).','Receive Festering Bloody Fingers and invade other players 3 times (no need to win).','Soak the Lord of Blood\'s Favor in maiden\'s blood at the Church of Inhibition.','Give the soaked cloth to Varre — receive the Pureblood Knight\'s Medal.','Use the medal to teleport to Mohgwyn Palace early. Invade Varre for rewards.']},
+   warnings:{pt:['Se matar Varre, use o teleporter secreto a NNO do Yelough Anix Tunnel (Consecrated Snowfield) para chegar ao Mohgwyn Palace.'],en:['If you kill Varre, use the secret teleporter NNW of Yelough Anix Tunnel (Consecrated Snowfield) to reach Mohgwyn Palace.']},
+   rewards:['Pureblood Knight\'s Medal','Bloody Finger','Festering Bloody Fingers x5']},
+
+  {id:'d',order:2,dlc:false,name:{pt:'D, Hunter of the Dead',en:'D, Hunter of the Dead'},emoji:'💀',
+   regions:['Limgrave','Roundtable Hold','Deeproot Depths'],
+   locations:{pt:['Stormhill (Limgrave)','Roundtable Hold','Deeproot Depths'],en:['Stormhill (Limgrave)','Roundtable Hold','Deeproot Depths']},
+   steps:{pt:['Encontre D em Stormhill, Limgrave (perto do Warmaster\'s Shack).','Fale com D no Roundtable Hold — ele ensinará sobre a marca da morte.','Fia mata D se você lhe entregar o punhal. Colete a Twinned Armor do corpo.','Em Deeproot Depths, encontre a irmã gêmea de D. Entregue a armadura.','A irmã pode ser invocada para a luta contra Fia nos Deeproot Depths.'],
+         en:['Find D at Stormhill, Limgrave (near Warmaster\'s Shack).','Talk to D at the Roundtable Hold — he will teach about the mark of death.','Fia kills D if you return the dagger to her. Collect the Twinned Armor from his body.','In Deeproot Depths, find D\'s twin sister. Give her the armor.','The sister can be summoned for the fight against Fia in Deeproot Depths.']},
+   warnings:{pt:[],en:[]},rewards:['Twinned Armor Set','D\'s Bell Bearing']},
+
+  {id:'blaidd',order:3,dlc:false,name:{pt:'Blaidd the Half-Wolf',en:'Blaidd the Half-Wolf'},emoji:'🐺',
+   regions:['Limgrave','Liurnia','Caelid'],
+   locations:{pt:['Mistwood Ruins (Limgrave)','Forlorn Hound Evergaol','Rio Siofra','Redmane Castle','Três Irmãs'],en:['Mistwood Ruins (Limgrave)','Forlorn Hound Evergaol','Siofra River','Redmane Castle','Three Sisters']},
+   steps:{pt:['Ouça o uivo nos Mistwood Ruins e faça o gesto "Finger Snap" abaixo de Blaidd na torre.','Fale com Merchant Kalé sobre o uivo — ele ensinará o gesto Finger Snap.','Blaidd aparece como sinal de invocação FORA do Forlorn Hound Evergaol para ajudar a derrotar Bloodhound Knight Darriwil (Darriwil é quem está preso, não Blaidd).','Fale com Blaidd após Darriwil — receba Somber Smithing Stone [2] e dica sobre o ferreiro Iji (desbloqueia Carian Filigreed Crest).','Encontre Blaidd no Rio Siofra — ele suspeita que Seluvis sabe mais sobre Nokron.','Encontre Blaidd no Redmane Castle antes do festival de Radahn.','Derrote Starscourge Radahn — fale com Blaidd ao lado do Site of Grace.','Após completar a quest de Ranni, Blaidd fica hostil fora de Ranni\'s Rise — derrote-o para armadura e espada.'],
+         en:['Hear the howl at Mistwood Ruins and use the "Finger Snap" gesture below Blaidd on the tower.','Talk to Merchant Kalé about the howl — he will teach the Finger Snap gesture.','Blaidd appears as a summon sign OUTSIDE the Forlorn Hound Evergaol to help defeat Bloodhound Knight Darriwil (Darriwil is the one imprisoned, not Blaidd).','Talk to Blaidd after Darriwil — receive Somber Smithing Stone [2] and a tip about blacksmith Iji (unlocks Carian Filigreed Crest).','Find Blaidd at Siofra River — he suspects Seluvis knows more about Nokron.','Find Blaidd at Redmane Castle before the Radahn festival.','Defeat Starscourge Radahn — talk to Blaidd beside the Site of Grace.','After completing Ranni\'s quest, Blaidd turns hostile outside Ranni\'s Rise — defeat him for armor and sword.']},
+   warnings:{pt:['CORREÇÃO: Blaidd NÃO está preso no Evergaol. Darriwil (Bloodhound Knight) é quem está lá. Blaidd aparece como summon sign FORA do Evergaol.'],en:['CORRECTION: Blaidd is NOT imprisoned in the Evergaol. Darriwil (Bloodhound Knight) is the one trapped. Blaidd appears as a summon sign OUTSIDE the Evergaol.']},
+   rewards:['Royal Greatsword','Blaidd\'s Armor Set','Somber Smithing Stone [2]','Carian Filigreed Crest (via Iji)']},
+
+  {id:'kenneth',order:4,dlc:false,name:{pt:'Kenneth Haight',en:'Kenneth Haight'},emoji:'🏰',
+   regions:['Limgrave'],
+   locations:{pt:['Ruínas NE de Limgrave','Fort Haight'],en:['NE Limgrave Ruins','Fort Haight']},
+   steps:{pt:['Encontre Kenneth no topo das ruínas ao nordeste do Limgrave.','Limpe o Fort Haight derrotando o Godrick Knight no topo das muralhas.','Derrote o Knight para obter o Ash of War: Bloody Slash.','Volte a Kenneth nas ruínas — receba o Erdsteel Dagger.','Kenneth move-se ao Fort Haight. Com Nepheli e Godrick mortos, torna-se governante.'],
+         en:['Find Kenneth at the top of the ruins in northeast Limgrave.','Clear Fort Haight by defeating the Godrick Knight at the top of the walls.','Defeat the Knight to obtain Ash of War: Bloody Slash.','Return to Kenneth at the ruins — receive Erdsteel Dagger.','Kenneth moves to Fort Haight. With Nepheli and Godrick dead, he becomes ruler.']},
+   warnings:{pt:[],en:[]},rewards:['Erdsteel Dagger','Ash of War: Bloody Slash','Ancient Dragon Smithing Stone']},
+
+  {id:'patches',order:5,dlc:false,name:{pt:'Patches',en:'Patches'},emoji:'🎭',
+   regions:['Limgrave','Liurnia','Mt. Gelmir'],
+   locations:{pt:['Murkwater Cave (Limgrave)','Scenic Isle (Liurnia)','Mt. Gelmir','Volcano Manor'],en:['Murkwater Cave (Limgrave)','Scenic Isle (Liurnia)','Mt. Gelmir','Volcano Manor']},
+   steps:{pt:['Encontre Patches no Murkwater Cave — ele se renderá no meio da luta. Perdoe-o para abrir sua loja.','Encontre-o na Scenic Isle (Liurnia) e converse.','No Mt. Gelmir, ele lhe empurra para um buraco — suba e converse sem atacar.','Se entrou no Volcano Manor, fale com ele na entrada.','Após derrotar Rykard, vai para o Shaded Castle.','Derrote Elemer, volte ao Murkwater Cave — Patches ataca novamente mas para. Converse para encerrar.'],
+         en:['Find Patches in Murkwater Cave — he surrenders mid-fight. Forgive him to open his shop.','Find him at Scenic Isle (Liurnia) and talk.','At Mt. Gelmir, he pushes you into a hole — climb out and talk without attacking.','If you entered Volcano Manor, speak with him at the entrance.','After defeating Rykard, he moves to Shaded Castle.','Defeat Elemer, return to Murkwater Cave — Patches attacks again but stops. Talk to end the quest.']},
+   warnings:{pt:[],en:[]},rewards:['Margit\'s Shackle','Patches\' Crouch (gesture)','Dancer\'s Castanets']},
+
+  {id:'yura',order:6,dlc:false,name:{pt:'Yura (Bloody Finger Hunter)',en:'Yura (Bloody Finger Hunter)'},emoji:'🗡️',
+   regions:['Limgrave','Liurnia','Altus Plateau'],
+   locations:{pt:['Sul de Limgrave (viaduto)','Entrada Raya Lucaria (Liurnia)','Second Church of Marika (Altus)'],en:['South Limgrave (viaduct)','Raya Lucaria entrance (Liurnia)','Second Church of Marika (Altus)']},
+   steps:{pt:['Encontre Yura sob o viaduto perto das Seaside Ruins, sul do Limgrave.','Invocação opcional: convoque Yura para a luta contra Bloody Finger Nerijus.','Encontre Yura na entrada da Raya Lucaria Academy — derrote Ravenmount Assassin com ele.','Encontre Yura (possuído por Shabriri) na Second Church of Marika, Altus Plateau.','Derrote Eleonora, Violet Bloody Finger no mesmo local.'],
+         en:['Find Yura under the viaduct near Seaside Ruins, south Limgrave.','Optional summon: call Yura for the fight against Bloody Finger Nerijus.','Find Yura at the Raya Lucaria Academy entrance — defeat Ravenmount Assassin with him.','Find Yura (possessed by Shabriri) at the Second Church of Marika, Altus Plateau.','Defeat Eleonora, Violet Bloody Finger at the same location.']},
+   warnings:{pt:[],en:[]},rewards:['Nagakiba','Purifying Crystal Tear','Eleonora\'s Poleblade']},
+
+  {id:'alexander',order:7,dlc:false,name:{pt:'Alexander (Iron Fist)',en:'Alexander (Iron Fist)'},emoji:'🏺',
+   regions:['Limgrave','Liurnia','Mt. Gelmir','Crumbling Farum Azula'],
+   locations:{pt:['Northern Stormhill','Gael Tunnel','Redmane Castle','Liurnia','Mt. Gelmir','Crumbling Farum Azula'],en:['Northern Stormhill','Gael Tunnel','Redmane Castle','Liurnia','Mt. Gelmir','Crumbling Farum Azula']},
+   steps:{pt:['Encontre Alexander preso no Northern Stormhill — bata por trás com qualquer arma para libertá-lo.','Reencontre-o no Gael Tunnel querendo ir ao Redmane Castle.','Fale com ele no Redmane Castle antes de Radahn.','Convoque Alexander para a luta contra Radahn.','Encontre-o preso novamente em Liurnia — use o Oil Pot para libertá-lo.','Reencontre Alexander no Mt. Gelmir perto de um poço de fogo.','Duelo final no Crumbling Farum Azula — derrote-o para obter o Shard of Alexander.'],
+         en:['Find Alexander stuck in Northern Stormhill — hit him from behind with any weapon to free him.','Meet him again at Gael Tunnel on his way to Redmane Castle.','Talk to him at Redmane Castle before Radahn.','Summon Alexander for the fight against Radahn.','Find him stuck again in Liurnia — use an Oil Pot to free him.','Meet Alexander again at Mt. Gelmir near a lava pool.','Final duel in Crumbling Farum Azula — defeat him to get the Shard of Alexander.']},
+   warnings:{pt:[],en:[]},rewards:['Shard of Alexander','Alexander\'s Innards','Warrior Jar Shard']},
+
+  {id:'irina',order:8,dlc:false,name:{pt:'Irina / Edgar',en:'Irina / Edgar'},emoji:'🕯️',
+   regions:['Weeping Peninsula','Liurnia'],
+   locations:{pt:['Bridge of Sacrifice (Weeping Peninsula)','Castle Morne','Revenger\'s Shack (Liurnia)'],en:['Bridge of Sacrifice (Weeping Peninsula)','Castle Morne','Revenger\'s Shack (Liurnia)']},
+   steps:{pt:['Fale com Irina além do Bridge of Sacrifice — receba a Irina\'s Letter.','Leve a carta a Edgar no topo do Castle Morne.','Derrote o Leonine Misbegotten e fale com Edgar — ele retorna a Irina.','Volte a Irina — ela estará morta. Edgar estará ao lado dela.','Encontre Edgar como invasor na Revenger\'s Shack (Liurnia) — derrote-o.'],
+         en:['Talk to Irina beyond Bridge of Sacrifice — receive Irina\'s Letter.','Bring the letter to Edgar at the top of Castle Morne.','Defeat Leonine Misbegotten and speak to Edgar — he returns to Irina.','Return to Irina — she will be dead. Edgar will be beside her.','Find Edgar as an invader at Revenger\'s Shack (Liurnia) — defeat him.']},
+   warnings:{pt:[],en:[]},rewards:['Banished Knight\'s Halberd+8','Shabriri Grape']},
+
+  {id:'nepheli',order:9,dlc:false,name:{pt:'Nepheli Loux',en:'Nepheli Loux'},emoji:'⚡',
+   regions:['Limgrave','Roundtable Hold'],
+   locations:{pt:['Stormveil Castle','Roundtable Hold (subsolo)','Fort Haight'],en:['Stormveil Castle','Roundtable Hold (basement)','Fort Haight']},
+   steps:{pt:['Encontre Nepheli antes de Godrick no Stormveil Castle e fale com ela.','Após Godrick, fale com ela no subsolo do Roundtable Hold.','NÃO dê a ela a Poção de Seluvis — isso trava a quest.','Obtenha o Stormhawk King (baú secreto no Stormveil) e entregue a Nepheli.','Nepheli torna-se a nova governante do Fort Haight.'],
+         en:['Find Nepheli before Godrick in Stormveil Castle and speak with her.','After Godrick, talk to her in the Roundtable Hold basement.','Do NOT give her Seluvis\'s Potion — it locks the quest.','Obtain the Stormhawk King (secret chest in Stormveil) and give it to Nepheli.','Nepheli becomes the new ruler of Fort Haight.']},
+   warnings:{pt:['A Poção de Seluvis pode ser dada a Nepheli, Gideon ou Dung Eater. Prefira Dung Eater para não travar a quest de Nepheli.'],en:['Seluvis\'s Potion can be given to Nepheli, Gideon, or Dung Eater. Prefer Dung Eater to avoid locking Nepheli\'s quest.']},
+   rewards:['Ancient Dragon Smithing Stone']},
+
+  {id:'rogier',order:10,dlc:false,name:{pt:'Rogier',en:'Sorcerer Rogier'},emoji:'🔮',
+   regions:['Limgrave','Roundtable Hold'],
+   locations:{pt:['Stormveil Castle (altar)','Roundtable Hold (varanda)'],en:['Stormveil Castle (altar)','Roundtable Hold (balcony)']},
+   steps:{pt:['Encontre Rogier no altar da Church dentro do Stormveil Castle.','Após Godrick, ele vai para a varanda do Roundtable e lhe dá a Rapier+8.','Investigue a mancha de sangue abaixo do Stormveil — derrote o Lesser Ulcerated Tree Spirit.','Ative o rosto apodrecido e volte a Rogier para conversa sobre o Destino Negro.','Fale com Fia para obter informações sobre o símbolo de morte.','Entregue a informação a Rogier — ele dormirá e eventualmente morrerá.','Após sua morte, colete a Rogier\'s Letter, Black Knifeprint e Bell Bearing.'],
+         en:['Find Rogier at the altar of the Church inside Stormveil Castle.','After Godrick, he moves to the Roundtable balcony and gives you Rapier+8.','Investigate the blood stain beneath Stormveil — defeat the Lesser Ulcerated Tree Spirit.','Activate the putrefied face and return to Rogier for a conversation about the Black Knives.','Talk to Fia for information about the death symbol.','Give the information to Rogier — he will fall asleep and eventually die.','After his death, collect Rogier\'s Letter, Black Knifeprint, and Bell Bearing.']},
+   warnings:{pt:[],en:[]},rewards:['Rogier\'s Rapier+8','Spellblade\'s Pointed Hat','Rogier\'s Bell Bearing']},
+
+  {id:'fia',order:11,dlc:false,name:{pt:'Fia, Deathbed Companion',en:'Fia, Deathbed Companion'},emoji:'🖤',
+   regions:['Roundtable Hold','Deeproot Depths'],
+   locations:{pt:['Roundtable Hold (quarto)','Deeproot Depths'],en:['Roundtable Hold (room)','Deeproot Depths']},
+   steps:{pt:['Abraço de Fia no Roundtable Hold — receba Baldachin\'s Blessing (reduz HP máximo até usar).','Peça o punhal de volta após o abraço e entregue-o a D, Hunter of the Dead.','Após D morrer, Fia desaparece — encontre-a em um novo quarto perto do ferreiro.','Fale com Fia com os dois Twinned Armor Sets no inventário — receba Weathered Dagger.','Vá ao Deeproot Depths e derrote os Campeões de Fia.','Fale com Fia em Deeproot Depths e dê a ela o Cursemark of Death.','Derrote Lichdragon Fortissax no sonho de Fia para o Mending Rune of the Death-Prince.'],
+         en:['Receive Fia\'s embrace at Roundtable Hold — get Baldachin\'s Blessing (reduces max HP until used).','Ask for the dagger back after the embrace and give it to D, Hunter of the Dead.','After D dies, Fia disappears — find her in a new room near the blacksmith.','Talk to Fia with both Twinned Armor Sets in inventory — receive Weathered Dagger.','Go to Deeproot Depths and defeat Fia\'s Champions.','Talk to Fia in Deeproot Depths and give her the Cursemark of Death.','Defeat Lichdragon Fortissax in Fia\'s dream for the Mending Rune of the Death-Prince.']},
+   warnings:{pt:['⚠️ Acessar Crumbling Farum Azula pula partes desta quest. Complete antes de acender a Erdtree.'],en:['⚠️ Accessing Crumbling Farum Azula skips parts of this quest. Complete before burning the Erdtree.']},
+   rewards:['Mending Rune of the Death-Prince','Radiant Baldachin\'s Blessing']},
+
+  {id:'diallos',order:12,dlc:false,name:{pt:'Diallos',en:'Diallos'},emoji:'⚜️',
+   regions:['Roundtable Hold','Liurnia','Mt. Gelmir'],
+   locations:{pt:['Roundtable Hold','North Liurnia','Volcano Manor','Jarburg'],en:['Roundtable Hold','North Liurnia','Volcano Manor','Jarburg']},
+   steps:{pt:['Fale com Diallos no Roundtable Hold sobre sua serva Lanya.','Encontre o cadáver de Lanya em North Liurnia e diga a Diallos.','Diallos vai ao Volcano Manor. Junte-se ao manor para continuar.','Após o Rykard questline, Diallos vai a Jarburg para proteger os Jar People.','Visite Jarburg e converse com Diallos — eventualmente ele morre em combate.'],
+         en:['Talk to Diallos at Roundtable Hold about his servant Lanya.','Find Lanya\'s corpse in North Liurnia and tell Diallos.','Diallos goes to Volcano Manor. Join the manor to continue.','After the Rykard questline, Diallos goes to Jarburg to protect the Jar People.','Visit Jarburg and talk to Diallos — he eventually dies in battle.']},
+   warnings:{pt:[],en:[]},rewards:['Hoslow\'s Petal Whip','Diallos\'s Mask']},
+
+  {id:'thops',order:13,dlc:false,name:{pt:'Thops',en:'Thops'},emoji:'🔑',
+   regions:['Liurnia'],
+   locations:{pt:['Church of Irith (Liurnia)','Raya Lucaria Academy'],en:['Church of Irith (Liurnia)','Raya Lucaria Academy']},
+   steps:{pt:['Encontre Thops na Church of Irith e doe 10 runes.','Thops pede uma Academy Glintstone Key extra.','Obtenha a chave extra no cofre da Raya Lucaria (puzzle do xadrez) e entregue a Thops.','Vá a Raya Lucaria — encontre o corpo de Thops na sala de aula da ala leste.','Colete: Ash of War: Thops\'s Barrier e Thops\'s Bell Bearing.'],
+         en:['Find Thops at Church of Irith and donate 10 runes.','Thops requests an extra Academy Glintstone Key.','Obtain the extra key in the Raya Lucaria chest (chess puzzle) and give it to Thops.','Go to Raya Lucaria — find Thops\'s corpse in the east wing classroom.','Collect: Ash of War: Thops\'s Barrier and Thops\'s Bell Bearing.']},
+   warnings:{pt:[],en:[]},rewards:['Ash of War: Thops\'s Barrier','Thops\'s Bell Bearing']},
+
+  {id:'hyetta',order:14,dlc:false,name:{pt:'Hyetta',en:'Hyetta'},emoji:'🔥',
+   regions:['Liurnia','Leyndell'],
+   locations:{pt:['Lake-Facing Cliffs','Purified Ruins','Bellum Church','Frenzied Flame Proscription'],en:['Lake-Facing Cliffs','Purified Ruins','Bellum Church','Frenzied Flame Proscription']},
+   steps:{pt:['Receba a Irina\'s Letter de Irina (Bridge of Sacrifice) — isso ativa o encontro com Hyetta.','Dê a Hyetta um Shabriri Grape em cada localização (Lake-Facing Cliffs, Purified Ruins, Gate Town Bridge).','Na Bellum Church, dê a ela um Fingerprint Grape.','Vá à Frenzied Flame Proscription — abra a câmara e absorva a Frenzied Flame.','Hyetta torna-se a guia da Frenzied Flame. Receba o Frenzied Flame Seal.'],
+         en:['Receive Irina\'s Letter from Irina (Bridge of Sacrifice) — activates Hyetta\'s encounter.','Give Hyetta a Shabriri Grape at each location (Lake-Facing Cliffs, Purified Ruins, Gate Town Bridge).','At Bellum Church, give her a Fingerprint Grape.','Go to the Frenzied Flame Proscription — open the chamber and absorb the Frenzied Flame.','Hyetta becomes the Frenzied Flame guide. Receive the Frenzied Flame Seal.']},
+   warnings:{pt:['⚠️ Absorver a Frenzied Flame bloqueia TODOS os finais exceto o de Destined Death. Use Miquella\'s Needle para reverter.'],en:['⚠️ Absorbing the Frenzied Flame locks ALL endings except Destined Death. Use Miquella\'s Needle to revert.']},
+   rewards:['Frenzied Flame Seal']},
+
+  {id:'sellen',order:15,dlc:false,name:{pt:'Sorceress Sellen',en:'Sorceress Sellen'},emoji:'💫',
+   regions:['Limgrave','Caelid','Mt. Gelmir','Weeping Peninsula'],
+   locations:{pt:['Waypoint Ruins (Limgrave)','Sellia Hideaway (Caelid)','Mt. Gelmir','Witchbane Ruins (Sul)'],en:['Waypoint Ruins (Limgrave)','Sellia Hideaway (Caelid)','Mt. Gelmir','Witchbane Ruins (South)']},
+   steps:{pt:['Encontre Sellen no porão dos Waypoint Ruins (derrote Mad Pumpkin Head primeiro).','(Opcional) Encontre Primeval Sorcerer Azur no Mt. Gelmir (norte de Hermit Village) — obtenha Comet Azur SEM precisar de chave.','Após Radahn, Sellen dá o Sellian Sealbreaker no Waypoint Ruins e pede para encontrar Mestre Lusat.','Use o Sealbreaker na barreira em Sellia Hideaway (Caelid) para libertar Mestre Lusat.','Sellen pede para se encontrar nas Witchbane Ruins — colete sua Primal Glintstone do corpo acorrentado.','Escolha: apoie Sellen (Azur\'s Set) ou apoie Jerren (Eccentric\'s Set).'],
+         en:['Find Sellen in the basement of Waypoint Ruins (defeat Mad Pumpkin Head first).','(Optional) Find Primeval Sorcerer Azur on Mt. Gelmir (north of Hermit Village) — get Comet Azur WITHOUT a key.','After Radahn, Sellen gives the Sellian Sealbreaker at Waypoint Ruins and asks you to find Master Lusat.','Use the Sealbreaker on the barrier in Sellia Hideaway (Caelid) to free Master Lusat.','Sellen asks to meet at Witchbane Ruins — collect her Primal Glintstone from the chained body.','Choose: support Sellen (Azur\'s Set) or support Jerren (Eccentric\'s Set).']},
+   warnings:{pt:['CORREÇÃO: O Sellian Sealbreaker é entregue no Waypoint Ruins (não nas Witchbane Ruins). Azur é encontrado LIVREMENTE (sem Sealbreaker).'],en:['CORRECTION: The Sellian Sealbreaker is given at Waypoint Ruins (not Witchbane Ruins). Azur is found FREELY (no Sealbreaker needed).']},
+   rewards:['Witch\'s Glintstone Crown','Eccentric\'s Armor Set (Jerren)','Azur\'s Glintstone Set (Sellen)']},
+
+  {id:'ranni',order:16,dlc:false,name:{pt:'Ranni the Witch',en:'Ranni the Witch'},emoji:'🌙',
+   regions:['Liurnia','Nokron','Nokstella','Moonlight Altar'],
+   locations:{pt:['Church of Elleh (como Renna)','Ranni\'s Rise (Três Irmãs)','Nokron','Nokstella','Moonlight Altar'],en:['Church of Elleh (as Renna)','Ranni\'s Rise (Three Sisters)','Nokron','Nokstella','Moonlight Altar']},
+   steps:{pt:['Vá à Church of Elleh após obter Torrent — Ranni aparece como "Renna" e dá o Spirit Calling Bell.','Vá a Ranni\'s Rise nas Três Irmãs. Aceite servir a Ranni.','Fale com Blaidd (Siofra), Iji (Road to Manor) e Seluvis (Seluvis\'s Rise).','Derrote Starscourge Radahn — meteoro abre Nokron em Limgrave.','Em Nokron (Ancestral Woods), colete a Fingerslayer Blade.','Entregue a Fingerslayer Blade a Ranni — receba a Carian Inverted Statue.','Use a Carian Inverted Statue no Carian Study Hall para inverter a torre.','Navegue a torre invertida, derrote Preceptor Miriam, colete o Cursemark of Death.','Derrote Astel, Naturalborn of the Void (Lake of Rot / Deep Ainsel).','Chegue ao Moonlight Altar — encontre o Dark Moon Ring em Nokstella.','Coloque o Dark Moon Ring em Ranni — receba o Dark Moon Greatsword e o final Age of Stars.'],
+         en:['Go to Church of Elleh after getting Torrent — Ranni appears as "Renna" and gives Spirit Calling Bell.','Go to Ranni\'s Rise in the Three Sisters. Agree to serve Ranni.','Talk to Blaidd (Siofra), Iji (Road to Manor) and Seluvis (Seluvis\'s Rise).','Defeat Starscourge Radahn — meteor opens Nokron in Limgrave.','In Nokron (Ancestral Woods), collect the Fingerslayer Blade.','Give the Fingerslayer Blade to Ranni — receive the Carian Inverted Statue.','Use the Carian Inverted Statue at Carian Study Hall to invert the tower.','Navigate the inverted tower, defeat Preceptor Miriam, collect the Cursemark of Death.','Defeat Astel, Naturalborn of the Void (Lake of Rot / Deep Ainsel).','Reach the Moonlight Altar — find the Dark Moon Ring in Nokstella.','Place the Dark Moon Ring on Ranni — receive the Dark Moon Greatsword and Age of Stars ending.']},
+   warnings:{pt:['⚠️ Esta é a questline mais longa do jogo — 11 passos principais. O guia original omitia os passos 5 a 10 (Fingerslayer Blade, Carian Study Hall invertido, Astel).'],en:['⚠️ This is the longest questline in the game — 11 main steps. The original guide omitted steps 5 to 10 (Fingerslayer Blade, inverted Carian Study Hall, Astel).']},
+   rewards:['Dark Moon Greatsword','Age of Stars Ending']},
+
+  {id:'gowry',order:17,dlc:false,name:{pt:'Gowry',en:'Gowry'},emoji:'🦟',
+   regions:['Caelid'],
+   locations:{pt:['Gowry\'s Shack (leste de Caelid)','Church of the Plague'],en:['Gowry\'s Shack (east Caelid)','Church of the Plague']},
+   steps:{pt:['Encontre Gowry em seu rancho no leste de Caelid. Ele pede a Unalloyed Gold Needle.','Derrote Commander O\'Neil — o item da quest é a Unalloyed Gold Needle (não o Scarlet Rot Cookbook).','Entregue a agulha a Gowry para reparação — volte depois para pegá-la.','Após Millicent ir embora da Church of the Plague, Gowry vende magias de praga.','Fale com Gowry sobre Malenia após dar a Valkyrie\'s Prosthesis a Millicent.','Gowry morre se você auxiliou Millicent no final.'],
+         en:['Find Gowry at his shack in east Caelid. He requests the Unalloyed Gold Needle.','Defeat Commander O\'Neil — the quest item is the Unalloyed Gold Needle (not the Scarlet Rot Cookbook).','Give the needle to Gowry for repair — return later to pick it up.','After Millicent leaves Church of the Plague, Gowry sells plague incantations.','Talk to Gowry about Malenia after giving Millicent the Valkyrie\'s Prosthesis.','Gowry dies if you aided Millicent at the end.']},
+   warnings:{pt:['CORREÇÃO: O item principal de Commander O\'Neil é a Unalloyed Gold Needle, NÃO o Scarlet Rot Cookbook.'],en:['CORRECTION: The main item from Commander O\'Neil is the Unalloyed Gold Needle, NOT the Scarlet Rot Cookbook.']},
+   rewards:['Flock\'s Canvas Talisman (se matar Millicent)']},
+
+  {id:'millicent',order:18,dlc:false,name:{pt:'Millicent',en:'Millicent'},emoji:'🌸',
+   regions:['Caelid','Altus Plateau','Haligtree'],
+   locations:{pt:['Church of the Plague (Caelid)','Altus Plateau','Haligtree (Drainage Channel)'],en:['Church of the Plague (Caelid)','Altus Plateau','Haligtree (Drainage Channel)']},
+   steps:{pt:['Obtenha a Unalloyed Gold Needle com Gowry e leve a Millicent na Church of the Plague.','Siga Millicent pelo Altus Plateau falando com ela em cada nova localização.','A Valkyrie\'s Prosthesis está em um baú no Shaded Castle (NÃO é drop do Godskin Apostle). Entregue a Millicent.','Chegue ao Haligtree — invoque Millicent para a luta contra Malenia.','Escolha: auxilie Millicent (Unalloyed Gold Needle → Miquella\'s Needle) ou invada e mate-a (Rotten Winged Sword Insignia).'],
+         en:['Obtain the Unalloyed Gold Needle from Gowry and give it to Millicent at Church of the Plague.','Follow Millicent through Altus Plateau, talking to her at each new location.','The Valkyrie\'s Prosthesis is in a chest at Shaded Castle (NOT a Godskin Apostle drop). Give it to Millicent.','Reach the Haligtree — summon Millicent for the fight against Malenia.','Choose: aid Millicent (Unalloyed Gold Needle → Miquella\'s Needle) or invade and kill her (Rotten Winged Sword Insignia).']},
+   warnings:{pt:['CORREÇÃO: A Valkyrie\'s Prosthesis está num baú no Shaded Castle, NÃO é drop do Godskin Apostle como indicado incorretamente no guia original.'],en:['CORRECTION: Valkyrie\'s Prosthesis is in a chest at Shaded Castle, NOT a Godskin Apostle drop as incorrectly stated in the original guide.']},
+   rewards:['Rotten Winged Sword Insignia','Unalloyed Gold Needle → Miquella\'s Needle']},
+
+  {id:'goldmask',order:19,dlc:false,name:{pt:'Goldmask & Corhyn',en:'Goldmask & Corhyn'},emoji:'⚖️',
+   regions:['Roundtable Hold','Altus Plateau','Leyndell','Mountaintops of the Giants'],
+   locations:{pt:['Roundtable Hold','Altus Plateau (ponte)','Leyndell (coliseu)','Mountaintops of the Giants'],en:['Roundtable Hold','Altus Plateau (bridge)','Leyndell (colosseum)','Mountaintops of the Giants']},
+   steps:{pt:['Encontre Brother Corhyn no Roundtable Hold e aprenda incantações.','Encontre Goldmask no Altus Plateau (ponte ao norte da floresta) e relate a Corhyn.','Converse com Goldmask no coliseu de Leyndell. Fale com Corhyn sobre a conclusão.','Resolva o enigma: use o gesto "Law of Regression" diante da estátua da Elden Lord em Leyndell.','Reporte a revelação para ambos e siga-os até Mountaintops of the Giants.','Corhyn mata Goldmask em desespero. Colete o Mending Rune of Perfect Order do corpo.'],
+         en:['Find Brother Corhyn at the Roundtable Hold and learn incantations.','Find Goldmask at Altus Plateau (bridge north of the forest) and report to Corhyn.','Talk to Goldmask at the Leyndell colosseum. Speak to Corhyn about his conclusion.','Solve the riddle: use the "Law of Regression" gesture before the Elden Lord statue in Leyndell.','Report the revelation to both and follow them to Mountaintops of the Giants.','Corhyn kills Goldmask in despair. Collect the Mending Rune of Perfect Order from the body.']},
+   warnings:{pt:[],en:[]},rewards:['Mending Rune of Perfect Order','Corhyn\'s Robe']},
+
+  {id:'tanith',order:20,dlc:false,name:{pt:'Volcano Manor (Tanith)',en:'Volcano Manor (Tanith)'},emoji:'🌋',
+   regions:['Mt. Gelmir','Limgrave','Altus Plateau','Mountaintops of the Giants'],
+   locations:{pt:['Volcano Manor','Limgrave (1° contrato)','Altus Plateau (2°)','Mountaintops (3°)'],en:['Volcano Manor','Limgrave (1st contract)','Altus Plateau (2nd)','Mountaintops (3rd)']},
+   steps:{pt:['Chegue ao Volcano Manor e fale com Tanith — diga "sim" para entrar na família.','Receba a Drawing-Room Key e complete os contratos (cartas no quarto).','1° contrato: mate Old Knight Istvan em Limgrave.','2° contrato: mate Rileigh the Idle no Altus Plateau.','3° contrato: mate Juno Hoslow nos Mountaintops (requer quest de Diallos).','Após os contratos, Tanith pede que mate Rykard.'],
+         en:['Reach Volcano Manor and talk to Tanith — say "yes" to join the family.','Receive the Drawing-Room Key and complete assassination contracts (letters in the room).','1st contract: kill Old Knight Istvan in Limgrave.','2nd contract: kill Rileigh the Idle in Altus Plateau.','3rd contract: kill Juno Hoslow in Mountaintops (requires Diallos\'s quest).','After contracts, Tanith asks you to kill Rykard.']},
+   warnings:{pt:[],en:[]},rewards:['Magma Shot','Serpentbone Blade','Taker\'s Cameo (talisman)']},
+
+  {id:'rya',order:21,dlc:false,name:{pt:'Rya / Zorayas',en:'Rya / Zorayas'},emoji:'🐍',
+   regions:['Liurnia','Altus Plateau','Mt. Gelmir'],
+   locations:{pt:['Pavilhão N. das Laskyar Ruins (Liurnia)','Altus Plateau','Volcano Manor'],en:['Pavilion N. of Laskyar Ruins (Liurnia)','Altus Plateau','Volcano Manor']},
+   steps:{pt:['Encontre Rya no pavilhão com telescópio em Liurnia — ela perdeu seu colar.','Compre o colar do Blackguard Big Boggart no Boilprawn Shack (1000 runes).','Devolva o colar a Rya — receba o Volcano Manor Invitation.','No Altus Plateau, fale com Rya — ela teletransporta para o Volcano Manor.','Dentro do manor, Rya começa a desconfiar — converse regularmente.','Ela se transforma em serpente no túnel interno. Escolha: Celestial Dew (perdoa) ou mata-a.','Após Rykard morrer, volte ao local de Rya para os itens finais.'],
+         en:['Find Rya at the telescope pavilion in Liurnia — she lost her necklace.','Buy the necklace from Blackguard Big Boggart at Boilprawn Shack (1000 runes).','Return the necklace to Rya — receive the Volcano Manor Invitation.','In Altus Plateau, talk to Rya — she teleports to Volcano Manor.','Inside the manor, Rya begins to distrust the family — converse regularly.','She transforms into a serpent in the inner tunnel. Choose: Celestial Dew (forgive) or kill her.','After Rykard dies, return to Rya\'s location for the final items.']},
+   warnings:{pt:[],en:[]},rewards:['Daedicar\'s Woe (talisman)','Zoraya\'s Chain']},
+
+  {id:'dungeater',order:22,dlc:false,name:{pt:'Dung Eater',en:'Dung Eater'},emoji:'💩',
+   regions:['Roundtable Hold','Leyndell','Mohgwyn Palace'],
+   locations:{pt:['Roundtable Hold (porta vermelha)','Prisão abaixo de Leyndell','Mohgwyn Palace'],en:['Roundtable Hold (red door)','Prison below Leyndell','Mohgwyn Palace']},
+   steps:{pt:['Veja o Dung Eater no Roundtable Hold — ele lhe convida para vê-lo em pessoa.','Obtenha um Seedbed Curse de qualquer localização.','Acesse a prisão abaixo de Leyndell com a Sewer-Gaol Key e liberte o Dung Eater real.','Entregue os 5 Seedbed Curses ao Dung Eater para obter o Mending Rune of the Fell Curse.','Alternativa: use a Poção de Seluvis nele para transformá-lo em boneco (trava recompensa).'],
+         en:['See the Dung Eater at the Roundtable Hold — he invites you to meet him in person.','Obtain a Seedbed Curse from any location.','Access the prison below Leyndell with the Sewer-Gaol Key and free the real Dung Eater.','Deliver 5 Seedbed Curses to the Dung Eater for the Mending Rune of the Fell Curse.','Alternative: use Seluvis\'s Potion on him to turn him into a puppet (locks reward).']},
+   warnings:{pt:[],en:[]},rewards:['Mending Rune of the Fell Curse','Omen Armor Set']},
+
+  // DLC
+  {id:'leda',order:1,dlc:true,name:{pt:'Needle Knight Leda',en:'Needle Knight Leda'},emoji:'⚔️',
+   regions:['Mohgwyn Palace','Scadu Altus','Enir-Ilim'],
+   locations:{pt:['Mohgwyn Palace (casulo de Miquella)','Highroad Cross (Scadu Altus)','Enir-Ilim'],en:['Mohgwyn Palace (Miquella\'s cocoon)','Highroad Cross (Scadu Altus)','Enir-Ilim']},
+   steps:{pt:['Encontre Leda no Mohgwyn Palace ao lado do casulo de Miquella (antes do DLC).','Ela se move para o Highroad Cross Site of Grace ao entrar em Scadu Altus.','Após quebrar a Great Rune, volte a Leda — novas opções de diálogo sobre quem perseguir.','Entre no Shadow Keep pela entrada frontal (Messmer\'s Army Encampment).','Escolha de facção: apoie Leda ou outros personagens nas invasões de NPC.','Leda é a líder dos Companheiros de Miquella — suas escolhas decidem quem vive.','Derrote Leda no duelo final dentro de Enir-Ilim.'],
+         en:['Find Leda at Mohgwyn Palace beside Miquella\'s cocoon (before DLC).','She moves to Highroad Cross Site of Grace upon entering Scadu Altus.','After breaking the Great Rune, return to Leda — new dialogue about who to pursue.','Enter Shadow Keep through the front entrance (Messmer\'s Army Encampment).','Faction choice: support Leda or other characters in NPC invasions.','Leda leads Miquella\'s Companions — your choices decide who lives.','Defeat Leda in the final duel inside Enir-Ilim.']},
+   warnings:{pt:['⚠️ É IMPOSSÍVEL obter todos os itens únicos de Ansbach E Hornsent em uma única playthrough. Mínimo de 2 playthroughs necessário.'],en:['⚠️ It is IMPOSSIBLE to get all unique items from both Ansbach AND Hornsent in a single playthrough. Minimum 2 playthroughs required.']},
+   rewards:['Leda\'s Sword','Leda\'s Armor Set']},
+
+  {id:'hornsent',order:2,dlc:true,name:{pt:'Hornsent',en:'Hornsent'},emoji:'🦌',
+   regions:['Gravesite Plain','Scadu Altus','Enir-Ilim'],
+   locations:{pt:['Three-Path Cross (Gravesite Plain)','Highroad Cross (Scadu Altus)','Enir-Ilim'],en:['Three-Path Cross (Gravesite Plain)','Highroad Cross (Scadu Altus)','Enir-Ilim']},
+   steps:{pt:['Encontre Hornsent no Three-Path Cross da Gravesite Plain.','Ele se move para perto do Highroad Cross ao entrar em Scadu Altus.','Entre no Shadow Keep e avance até a Church District.','Fale com Hornsent sobre os pecados de Miquella — pontos de vista morais opostos.','Siga Miquella até Enir-Ilim — Hornsent participa das batalhas de NPC.'],
+         en:['Find Hornsent at Three-Path Cross in Gravesite Plain.','He moves near Highroad Cross upon entering Scadu Altus.','Enter Shadow Keep and advance to the Church District.','Talk to Hornsent about Miquella\'s sins — opposing moral viewpoints.','Follow Miquella to Enir-Ilim — Hornsent participates in NPC battles.']},
+   warnings:{pt:['⚠️ Mutuamente exclusivo com Ansbach em uma playthrough.'],en:['⚠️ Mutually exclusive with Ansbach in a single playthrough.']},
+   rewards:['Greatsword of Solitude','Hornsent\'s Armor Set']},
+
+  {id:'moore',order:3,dlc:true,name:{pt:'Moore',en:'Moore'},emoji:'🫙',
+   regions:['Belurat','Scadu Altus','Enir-Ilim'],
+   locations:{pt:['Acampamento fora de Belurat','Church of the Bud (exterior)','Enir-Ilim'],en:['Camp outside Belurat','Church of the Bud (exterior)','Enir-Ilim']},
+   steps:{pt:['Encontre Moore no acampamento fora de Belurat.','Escolha como responder ao dilema de Moore — cada opção muda o destino dele.','"Deixe para trás" — Moore avança e enfrenta você em batalha posterior.','"Permaneça triste para sempre" — Moore cai em desespero e morre no próximo repouso.','"Não sei" — Recomendado até ter informações completas.'],
+         en:['Find Moore at the camp outside Belurat.','Choose how to respond to Moore\'s dilemma — each option changes his fate.','"Leave it behind" — Moore advances and faces you in a later battle.','"Stay sad forever" — Moore falls into despair and dies on the next rest.','"I don\'t know" — Recommended until you have complete information.']},
+   warnings:{pt:[],en:[]},rewards:['Verdigris Greatshield','Verdigris Armor Set']},
+
+  {id:'ansbach',order:4,dlc:true,name:{pt:'Sir Ansbach',en:'Sir Ansbach'},emoji:'🏹',
+   regions:['Belurat','Shadow Keep','Enir-Ilim'],
+   locations:{pt:['Acampamento fora de Belurat','Shadow Keep (entrada)','Enir-Ilim'],en:['Camp outside Belurat','Shadow Keep (entrance)','Enir-Ilim']},
+   steps:{pt:['Encontre Ansbach no acampamento fora de Belurat (ao lado de Moore).','Acesse o Shadow Keep pela entrada frontal (Messmer\'s Army Encampment).','Passe Bonny Village, vá ao leste do Scadu Altus, norte do Bridge Leading to the Village.','Siga a trilha de Miquella — fale com Ansbach após cada avanço importante.','No Enir-Ilim, convoque Ansbach para a batalha na Cleansing Chamber Anteroom.'],
+         en:['Find Ansbach at the camp outside Belurat (next to Moore).','Access Shadow Keep through the front entrance (Messmer\'s Army Encampment).','Pass Bonny Village, go east in Scadu Altus, north of Bridge Leading to the Village.','Follow Miquella\'s trail — speak with Ansbach after each major advance.','In Enir-Ilim, summon Ansbach for the battle at the Cleansing Chamber Anteroom.']},
+   warnings:{pt:['⚠️ Mutuamente exclusivo com Hornsent em uma playthrough.'],en:['⚠️ Mutually exclusive with Hornsent in a single playthrough.']},
+   rewards:['Ansbach\'s Longbow','Ansbach\'s Armor Set']},
+
+  {id:'freyja',order:5,dlc:true,name:{pt:'Freyja',en:'Freyja'},emoji:'🛡️',
+   regions:['Shadow Keep','Enir-Ilim'],
+   locations:{pt:['Shadow Keep — Storehouse, Seventh Floor','Cleansing Chamber Anteroom (Enir-Ilim)'],en:['Shadow Keep — Storehouse, Seventh Floor','Cleansing Chamber Anteroom (Enir-Ilim)']},
+   steps:{pt:['Encontre Freyja no Shadow Keep (entrada frontal, Messmer\'s Army Encampment).','Vá de Bonny Village ao leste de Scadu Altus, norte do Bridge Leading to the Village.','Obtenha o Secret Rite Scroll e entregue a Freyja.','Receba o Golden Lion Shield após exaurir o diálogo.','Freyja pode ser morta após receber o escudo sem perder as recompensas finais.'],
+         en:['Find Freyja at Shadow Keep (front entrance, Messmer\'s Army Encampment).','Go from Bonny Village east in Scadu Altus, north of Bridge Leading to the Village.','Obtain the Secret Rite Scroll and give it to Freyja.','Receive the Golden Lion Shield after exhausting her dialogue.','Freyja can be killed after receiving the shield without losing final rewards.']},
+   warnings:{pt:[],en:[]},rewards:['Golden Lion Shield','Freyja\'s Greatsword','Freyja\'s Armor Set']},
+
+  {id:'thiollier',order:6,dlc:true,name:{pt:'Thiollier',en:'Thiollier'},emoji:'🌸',
+   regions:['Belurat','Stone Coffin Fissure','Enir-Ilim'],
+   locations:{pt:['Acampamento perto de Belurat','Garden of Deep Purple (Stone Coffin Fissure)','Enir-Ilim'],en:['Camp near Belurat','Garden of Deep Purple (Stone Coffin Fissure)','Enir-Ilim']},
+   steps:{pt:['Encontre Thiollier no acampamento fora de Belurat.','Entre no Shadow Keep pela entrada em Messmer\'s Army Encampment.','Encontre St. Trina no final do Stone Coffin Fissure no Garden of Deep Purple.','Diga a Thiollier onde está St. Trina — ele se move para o Garden of Deep Purple.','Derrote o Golden Hippopotamus no Shadow Keep (gatilho alternativo).','Converse com Thiollier várias vezes no Garden of Deep Purple para avançar.'],
+         en:['Find Thiollier at the camp outside Belurat.','Enter Shadow Keep through the entrance at Messmer\'s Army Encampment.','Find St. Trina at the end of Stone Coffin Fissure in the Garden of Deep Purple.','Tell Thiollier where St. Trina is — he moves to the Garden of Deep Purple.','Defeat the Golden Hippopotamus in Shadow Keep (alternative trigger).','Talk to Thiollier several times in the Garden of Deep Purple to progress.']},
+   warnings:{pt:[],en:[]},rewards:['St. Trina\'s Smile (talisman)','Thiollier\'s Armor Set']},
+
+  {id:'ymir',order:7,dlc:true,name:{pt:'Count Ymir',en:'Count Ymir'},emoji:'📜',
+   regions:['Shadow Keep','Hinterlands'],
+   locations:{pt:['Cathedral of Manus Metyr (sala trancada)','Hinterlands'],en:['Cathedral of Manus Metyr (locked room)','Hinterlands']},
+   steps:{pt:['Encontre o Count Ymir na Cathedral of Manus Metyr.','Fale com ele e aceite explorar as ruínas — receba o 1° Ruins Map.','Complete a 1ª runa e volte para o 2° Ruins Map.','Complete a 2ª runa e volte para o 3° Ruins Map.','Entre no túnel escondido da catedral para chegar aos Hinterlands.','Complete a quest nos Hinterlands para receber o Cherishing Fingers.'],
+         en:['Find Count Ymir at the Cathedral of Manus Metyr.','Talk to him and agree to explore the ruins — receive the 1st Ruins Map.','Complete the 1st rune and return for the 2nd Ruins Map.','Complete the 2nd rune and return for the 3rd Ruins Map.','Enter the hidden tunnel of the cathedral to reach the Hinterlands.','Complete the quest in the Hinterlands to receive Cherishing Fingers.']},
+   warnings:{pt:[],en:[]},rewards:['Cherishing Fingers','Mother\'s Staff','Ruins Maps (1, 2 & 3)']},
+];
+
+// STATE
+let completed = JSON.parse(localStorage.getItem('er_completed')||'{}');
+let currentSort='chrono', currentGame='all', currentNpcGame='all', currentRegion='all';
+let questSearch='', npcSearch='';
+let openAccordions = new Set();
+
+function saveCompleted(){localStorage.setItem('er_completed',JSON.stringify(completed));}
+
+function getQuestProgress(id){
+  const q=QUESTS.find(x=>x.id===id);
+  const total=q.steps[lang].length;
+  const steps=completed[id]||{};
+  const done=Object.values(steps).filter(Boolean).length;
+  return{done,total};
+}
+function isQuestDone(id){
+  const{done,total}=getQuestProgress(id);
+  return total>0&&done>=total;
+}
+function isStepDone(id,idx){
+  return !!(completed[id]&&completed[id][idx]);
+}
+function toggleStep(id,idx){
+  if(!completed[id])completed[id]={};
+  completed[id][idx]=!completed[id][idx];
+  saveCompleted();updateProgress();renderQuests();renderNPCGrid();
+}
+
+function updateProgress(){
+  const total=QUESTS.length, done=QUESTS.filter(q=>isQuestDone(q.id)).length;
+  const pct=Math.round((done/total)*100);
+  document.getElementById('progress-fill').style.width=pct+'%';
+  document.getElementById('progress-text').textContent=done+'/'+total;
+}
+
+// RENDER QUESTS
+function getFilteredQuests(){
+  let q=[...QUESTS];
+  if(currentGame==='base') q=q.filter(x=>!x.dlc);
+  if(currentGame==='dlc') q=q.filter(x=>x.dlc);
+  if(questSearch) q=q.filter(x=>x.name[lang].toLowerCase().includes(questSearch.toLowerCase()));
+  if(currentSort==='npc') q.sort((a,b)=>a.name[lang].localeCompare(b.name[lang]));
+  else q.sort((a,b)=>a.dlc===b.dlc?a.order-b.order:(a.dlc?1:-1));
+  return q;
+}
+
+function renderQuests(){
+  const list=document.getElementById('quest-list');
+  const quests=getFilteredQuests();
+  if(!quests.length){list.innerHTML='<div class="empty-state"><div class="empty-state-icon">🔍</div><div class="empty-state-text">Nenhuma quest encontrada</div></div>';return;}
+  let html='', lastSection=null;
+  quests.forEach((q,idx)=>{
+    const sec=q.dlc?'dlc':'base';
+    if(currentSort==='chrono'&&sec!==lastSection){
+      html+=`<div class="section-header"><div class="section-line"></div><div class="section-title ${q.dlc?'dlc':''}">${q.dlc?'◐ Shadow of the Erdtree DLC':'✦ '+T('filter_base')}</div><div class="section-count">${quests.filter(x=>x.dlc===q.dlc).length} quests</div><div class="section-line"></div></div>`;
+      lastSection=sec;
+    }
+    const{done:stDone,total:stTotal}=getQuestProgress(q.id);
+    const isDone=stDone>=stTotal&&stTotal>0;
+    const isPartial=stDone>0&&!isDone;
+    const locs=q.locations[lang], warns=q.warnings[lang], steps=q.steps[lang];
+    const checkClass=isDone?'done':(isPartial?'partial':'');
+    html+=`<div class="quest-card ${isDone?'completed':''} ${q.dlc?'dlc-card':''}" style="animation-delay:${idx*0.03}s">
+      <div class="quest-header" onclick="toggleSteps('${q.id}')">
+        <div class="quest-num">${String(q.order).padStart(2,'0')}</div>
+        <div class="quest-check ${checkClass}" onclick="event.stopPropagation();toggleDone('${q.id}')"></div>
+        <div class="quest-info">
+          <div class="quest-npc ${q.dlc?'dlc-npc':''}">${q.emoji} ${q.name[lang]}</div>
+          <div class="quest-loc">${locs.slice(0,2).map(l=>`<span class="loc-tag ${q.dlc?'dlc':''}">${l}</span>`).join('')}${locs.length>2?`<span class="loc-tag">+${locs.length-2}</span>`:''}</div>
+        </div>
+        <div class="quest-progress ${isDone?'done-all':''}">${stDone}/${stTotal}</div>
+        <button class="quest-expand" id="exp-${q.id}" onclick="event.stopPropagation();toggleSteps('${q.id}')">▼</button>
+      </div>
+      <div class="quest-steps" id="steps-${q.id}">
+        <div class="steps-inner">
+          ${warns.map(w=>`<div class="step-warn">${w}</div>`).join('')}
+          ${steps.map((s,i)=>{
+            const sd=isStepDone(q.id,i);
+            return`<div class="step-item" onclick="event.stopPropagation();toggleStep('${q.id}',${i})" style="cursor:pointer">
+              <div class="step-check ${sd?'done':''}"></div>
+              <div class="step-num">${String(i+1).padStart(2,'0')}</div>
+              <div class="step-text ${sd?'done':''}">${s}</div>
+            </div>`;
+          }).join('')}
+          ${q.rewards.length?`<div class="rewards-row">${q.rewards.map(r=>`<span class="reward-tag ${q.dlc?'dlc':''}">${r}</span>`).join('')}</div>`:''}
+        </div>
+      </div>
+    </div>`;
+  });
+  list.innerHTML=html;
+  openAccordions.forEach(id=>{
+    const s=document.getElementById('steps-'+id), e=document.getElementById('exp-'+id);
+    if(s){ s.style.transition='none'; s.classList.add('open'); if(e) e.classList.add('open'); requestAnimationFrame(()=>{ s.style.transition=''; }); }
+  });
+}
+
+function toggleSteps(id){
+  const s=document.getElementById('steps-'+id), e=document.getElementById('exp-'+id);
+  const o=s.classList.contains('open');
+  s.classList.toggle('open',!o); if(e) e.classList.toggle('open',!o);
+  if(!o) openAccordions.add(id); else openAccordions.delete(id);
+}
+
+function toggleDone(id){
+  const q=QUESTS.find(x=>x.id===id);
+  const allDone=isQuestDone(id);
+  if(!completed[id])completed[id]={};
+  q.steps[lang].forEach((_,i)=>{completed[id][i]=!allDone;});
+  saveCompleted();updateProgress();renderQuests();renderNPCGrid();
+}
+
+// RENDER NPC GRID
+function getFilteredNPCs(){
+  let n=[...QUESTS];
+  if(currentNpcGame==='base') n=n.filter(x=>!x.dlc);
+  if(currentNpcGame==='dlc') n=n.filter(x=>x.dlc);
+  if(currentRegion!=='all') n=n.filter(x=>x.regions.includes(currentRegion));
+  if(npcSearch) n=n.filter(x=>x.name[lang].toLowerCase().includes(npcSearch.toLowerCase()));
+  return n;
+}
+
+function getAllRegions(){
+  const r=new Set(); QUESTS.forEach(q=>q.regions.forEach(x=>r.add(x))); return Array.from(r).sort();
+}
+
+function renderRegionFilters(){
+  const wrap=document.getElementById('region-filters');
+  let html=`<button class="filter-chip active" data-region="all">${T('region_all')}</button>`;
+  getAllRegions().forEach(r=>{html+=`<button class="filter-chip" data-region="${r}">${r}</button>`;});
+  wrap.innerHTML=html;
+  wrap.querySelectorAll('[data-region]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      currentRegion=btn.dataset.region;
+      wrap.querySelectorAll('[data-region]').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active'); renderNPCGrid();
+    });
+  });
+}
+
+function renderNPCGrid(){
+  const grid=document.getElementById('npc-grid');
+  const npcs=getFilteredNPCs();
+  if(!npcs.length){grid.innerHTML='<div class="empty-state" style="grid-column:1/-1"><div class="empty-state-icon">🔍</div><div class="empty-state-text">Nenhum NPC encontrado</div></div>';return;}
+  let html='';
+  npcs.forEach((q,idx)=>{
+    const isDone=isQuestDone(q.id);
+    html+=`<div class="npc-card ${q.dlc?'dlc-card':''}" style="animation-delay:${idx*0.04}s" onclick="openNPCModal('${q.id}')">
+      <div class="npc-card-header">
+        <div><div class="npc-name ${q.dlc?'dlc':''}">${q.emoji} ${q.name[lang]}</div><div class="npc-order">#${q.order} • ${q.dlc?'DLC':T('filter_base')}</div></div>
+        <div class="npc-avatar ${q.dlc?'dlc':''}">${q.emoji}</div>
+      </div>
+      <div class="npc-region-tags">${q.regions.map(r=>`<span class="npc-region">${r}</span>`).join('')}</div>
+      <div class="npc-steps-count">⚔ <span>${q.steps[lang].length}</span> ${T('steps_word')} • ✦ <span>${q.rewards.length}</span> ${T('rewards_word')}</div>
+      ${isDone?`<div class="npc-completed-badge">✓ ${T('completed_label')}</div>`:''}
+    </div>`;
+  });
+  grid.innerHTML=html;
+}
+
+function openNPCModal(id){
+  const q=QUESTS.find(x=>x.id===id); if(!q) return;
+  const isDone=isQuestDone(id);
+  document.getElementById('modal-content').innerHTML=`
+    <div class="modal-header">
+      <div class="modal-avatar ${q.dlc?'dlc':''}">${q.emoji}</div>
+      <div><div class="modal-name ${q.dlc?'dlc':''}">${q.name[lang]}</div><div class="modal-subtitle">#${q.order} • ${q.dlc?'Shadow of the Erdtree DLC':T('filter_base')}</div></div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-section-title">⊕ ${T('modal_locations')}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px">${q.locations[lang].map(l=>`<span class="loc-tag ${q.dlc?'dlc':''}">${l}</span>`).join('')}</div>
+    ${q.warnings[lang].length?`<div style="margin:12px 0">${q.warnings[lang].map(w=>`<div class="step-warn">${w}</div>`).join('')}</div>`:''}
+    <div class="modal-section-title">⚔ ${T('modal_steps')}</div>
+    ${q.steps[lang].map((s,i)=>`<div class="step-item"><div class="step-num">${String(i+1).padStart(2,'0')}</div><div class="step-text">${s}</div></div>`).join('')}
+    ${q.rewards.length?`<div class="modal-section-title">✦ ${T('modal_rewards')}</div><div class="rewards-row">${q.rewards.map(r=>`<span class="reward-tag ${q.dlc?'dlc':''}">${r}</span>`).join('')}</div>`:''}
+    <div style="margin-top:20px;text-align:center">
+      <button onclick="toggleDone('${id}');closeModal()" style="padding:10px 28px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:700;border:1px solid ${isDone?'rgba(76,175,122,0.4)':'var(--gold-dark)'};background:${isDone?'rgba(76,175,122,0.1)':'rgba(201,168,76,0.1)'};color:${isDone?'var(--green)':'var(--gold)'};transition:all .2s">
+        ${isDone?T('mark_undo'):T('mark_done')}
+      </button>
+    </div>
+  `;
+  document.getElementById('npc-modal').classList.add('open');
+}
+
+function closeModal(){ document.getElementById('npc-modal').classList.remove('open'); }
+
+// TABS
+document.querySelectorAll('.tab-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+  });
+});
+
+// FILTERS
+document.querySelectorAll('[data-sort]').forEach(btn=>{
+  btn.addEventListener('click',()=>{ currentSort=btn.dataset.sort; document.querySelectorAll('[data-sort]').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); renderQuests(); });
+});
+document.querySelectorAll('[data-game]').forEach(btn=>{
+  btn.addEventListener('click',()=>{ currentGame=btn.dataset.game; document.querySelectorAll('[data-game]').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); renderQuests(); });
+});
+document.getElementById('quest-search').addEventListener('input',e=>{questSearch=e.target.value;renderQuests();});
+
+document.querySelectorAll('[data-npc-game]').forEach(btn=>{
+  btn.addEventListener('click',()=>{ currentNpcGame=btn.dataset.npcGame; document.querySelectorAll('[data-npc-game]').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); renderNPCGrid(); });
+});
+document.getElementById('npc-search').addEventListener('input',e=>{npcSearch=e.target.value;renderNPCGrid();});
+
+// LANG
+document.querySelectorAll('.lang-btn').forEach(btn=>{
+  btn.addEventListener('click',()=>{ lang=btn.dataset.lang; localStorage.setItem('er_lang',lang); applyLang(); renderRegionFilters(); });
+});
+
+// RESET
+document.getElementById('reset-btn').addEventListener('click',()=>{
+  if(confirm(lang==='pt'?'Resetar todo o progresso?':'Reset all progress?')){
+    completed={}; saveCompleted(); updateProgress(); renderQuests(); renderNPCGrid(); renderRegionFilters();
+  }
+});
+
+// MODAL CLOSE
+document.getElementById('npc-modal').addEventListener('click',e=>{if(e.target===document.getElementById('npc-modal'))closeModal();});
+
+// ONBOARDING
+if(localStorage.getItem('er_onboarded')){document.getElementById('onboarding').style.display='none';}
+document.getElementById('ob-start').addEventListener('click',()=>{
+  localStorage.setItem('er_onboarded','1');
+  const ob=document.getElementById('onboarding');
+  ob.style.animation='fadeOut .4s ease forwards';
+  setTimeout(()=>ob.style.display='none',400);
+});
+
+// INIT
+applyLang();
+renderRegionFilters();
+updateProgress();
+</script>
+</body>
+</html>
